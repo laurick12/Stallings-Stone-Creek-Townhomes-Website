@@ -5,6 +5,7 @@
   /* Optional n8n webhook endpoints (leave empty to use built-in Google Form / optimistic fallback) */
   var CONFIG = {
     pavilionWebhookUrl: "https://n8n.zenithprotech.com/webhook/stone-creek-pavilion",
+    pavilionCancelWebhookUrl: "https://n8n.zenithprotech.com/webhook/stone-creek-pavilion-cancel",
     vendorReviewWebhookUrl: "",
     boardFeedbackWebhookUrl: "https://n8n.zenithprotech.com/webhook/stone-creek-board-feedback",
     googleFeedbackFormUrl: "https://forms.gle/znxSsAfgb85LohUy9",
@@ -414,6 +415,7 @@
     var sortBy = document.getElementById("vendor-sort").value;
 
     var filtered = vendorsList.filter(function (v) {
+      if (v.flagged) return false;
       if (testedOnly && !v.tested) return false;
       if (activeCategory !== "All" && v.category !== activeCategory) return false;
       if (!query) return true;
@@ -573,9 +575,22 @@
       var list = byVendor[v.id] || [];
       if (!list.length) return;
       var sum = 0;
-      list.forEach(function (r) { sum += Number(r.rating) || 0; });
-      v.vouches = list.length;
+      var low = 0;
+      var vouches = 0;
+      list.forEach(function (r) {
+        var rating = Number(r.rating) || 0;
+        sum += rating;
+        /* A 1-2 star review is a warning, not a vouch. Only 3+ stars
+           count as a neighbor recommending the vendor. */
+        if (rating <= 2) low++;
+        else vouches++;
+      });
+      v.vouches = vouches;
       v.rating = Number((sum / list.length).toFixed(1));
+      /* 3+ low reviews: hide the vendor from the public directory until
+         the board confirms the removal on the admin page. */
+      v.lowReviews = low;
+      v.flagged = low >= 3;
       v.tested = true;
       v.reviews = list.map(function (r) {
         var d = r.submittedAt && r.submittedAt.toDate ? r.submittedAt.toDate() : new Date(r.submittedAt || Date.now());
@@ -784,6 +799,57 @@
     });
   }
   initPavilionBooking();
+
+  /* ------------------------------------------------------------
+     8b. Pavilion Cancellation Form (inline on the Guide page)
+     ------------------------------------------------------------ */
+  function initPavilionCancel() {
+    var cancelForm = document.getElementById("pavilion-cancel-form");
+    if (!cancelForm) return;
+    var dateInput = document.getElementById("cancel-date");
+    if (dateInput) dateInput.min = new Date().toISOString().split("T")[0];
+
+    cancelForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var fd = new FormData(cancelForm);
+      var statusEl = document.getElementById("cancel-status");
+      var payload = {
+        form: "pavilion-cancel",
+        residentName: fd.get("residentName"),
+        residentEmail: fd.get("residentEmail"),
+        date: fd.get("date"),
+        slot: fd.get("slot"),
+        submittedAt: new Date().toISOString()
+      };
+
+      if (!CONFIG.pavilionCancelWebhookUrl) {
+        statusEl.textContent = "Cancellation is not set up yet. Try again later.";
+        return;
+      }
+      statusEl.textContent = "Cancelling your booking\u2026";
+      fetch(CONFIG.pavilionCancelWebhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+        .then(function (res) { return res.json().then(function (data) { return { status: res.status, data: data }; }); })
+        .then(function (result) {
+          /* The n8n instance answers HTTP 200 even on the not-found
+             branch, so the answer lives in the body, not the status. */
+          if (result.data && result.data.ok === false) {
+            statusEl.textContent = "We could not find a booking for that email, date, and time block. Check the details and try again.";
+            return;
+          }
+          if (result.status !== 200) throw new Error("webhook " + result.status);
+          statusEl.textContent = "Your booking is cancelled. A confirmation email is on its way to you and the board.";
+          cancelForm.reset();
+        })
+        .catch(function () {
+          statusEl.textContent = "Could not reach the cancellation service. Check your connection and try again.";
+        });
+    });
+  }
+  initPavilionCancel();
 
   /* ------------------------------------------------------------
      9. Live FAQ Keyword Search

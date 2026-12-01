@@ -149,8 +149,8 @@
                 <li class="steps__item">
                   <span class="steps__num">3</span>
                   <div>
-                    <strong>Instant Confirmation</strong>
-                    <span>Automated calendar invite sent</span>
+                    <strong>Confirmation by email</strong>
+                    <span>We will email you once we have checked the slot</span>
                   </div>
                 </li>
               </ol>
@@ -191,6 +191,7 @@
                     <button type="button" class="btn btn--solid" id="open-booking-modal-btn">Reserve Selected Slot</button>
                     <a class="btn btn--ghost" href="https://docs.google.com/forms/d/e/1FAIpQLSdLltBb4FszXzhnI1puQQXvZTVWYF55tm94RujMw_ri-OU7nQ/viewform" target="_blank" rel="noopener">Direct Google Form ↗</a>
                   </div>
+                  <p class="slot-picker__hint">Pick a slot and send your request — we'll email you to confirm it's yours, or to let you know it's taken.</p>
                 </div>
 
                 <!-- Live Calendar -->
@@ -201,6 +202,40 @@
                     <iframe class="cal__desktop" title="Pavilion availability — month view" loading="lazy" src="https://calendar.google.com/calendar/embed?src=cddff0f13168ec83e47d5f45b4dec4bf0045d7529446484af0fc5bc22231020d%40group.calendar.google.com&amp;ctz=America%2FNew_York&amp;mode=MONTH&amp;showTitle=0&amp;showPrint=0&amp;showCalendars=0&amp;showTz=0&amp;showTabs=0"></iframe>
                   </div>
                 </div>
+              </div>
+              <div class="cancel-box">
+                <form id="pavilion-cancel-form" class="modal-form">
+                  <h4>Need to cancel a booking?</h4>
+                  <p class="slot-picker__hint">Enter the email you booked with, plus the date and time block. We will cancel it right away and email you a confirmation.</p>
+                  <div class="form-grid">
+                    <label>
+                      <span>Full Name *</span>
+                      <input type="text" name="residentName" required placeholder="Jordan Taylor" />
+                    </label>
+                    <label>
+                      <span>Email you booked with *</span>
+                      <input type="email" name="residentEmail" required placeholder="neighbor@example.com" />
+                    </label>
+                  </div>
+                  <div class="form-grid">
+                    <label>
+                      <span>Booking Date *</span>
+                      <input type="date" name="date" id="cancel-date" required />
+                    </label>
+                    <label>
+                      <span>Time Block *</span>
+                      <select name="slot" required>
+                        <option value="9:00 AM – 1:00 PM (Morning)">Morning, 9:00 AM to 1:00 PM</option>
+                        <option value="1:00 PM – 5:00 PM (Afternoon)">Afternoon, 1:00 PM to 5:00 PM</option>
+                        <option value="5:00 PM – 9:00 PM (Evening)">Evening, 5:00 PM to 9:00 PM</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="modal__foot">
+                    <button type="submit" class="btn btn--solid">Cancel this booking</button>
+                  </div>
+                  <p class="form-status" id="cancel-status" aria-live="polite"></p>
+                </form>
               </div>
             </div>
           </details>
@@ -224,11 +259,11 @@
           <a href="resources.html#board">Board</a>
           <a href="resources.html#faq">FAQ</a>
           <a href="#" class="open-feedback-modal-btn">Contact us</a>
-          <a href="mailto:stonecreekhoa.stallings@gmail.com">stonecreekhoa.stallings@gmail.com</a>
           <a href="admin.html">Board Admin</a>
           <a href="https://resident.ciranet.com/user/login?returnUrl=%2Fhome" target="_blank" rel="noopener">Resident Portal ↗</a>
         </nav>
       </div>
+      <p class="foot__route">To reach the Board with ideas or general feedback, use Contact us. For violations, damage, or parking issues, contact management at <a href="mailto:screekth@ciramail.com">screekth@ciramail.com</a>.</p>
       <div class="foot__fine">
         <p>© 2026 Stone Creek Townhomes HOA. All rights reserved. Site maintained by the Board of Directors.</p>
         <p>Powered by <a class="foot__powered" href="https://zenithprotech.com" target="_blank" rel="noopener">ZenithProTech.com</a></p>

@@ -235,6 +235,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .roster__row:hover{background:var(--cream); padding-left:.75rem;}
 .roster__name{font-family:var(--display); font-size:clamp(1.25rem,2.4vw,1.75rem); font-weight:600;}
 .roster__role{color:var(--moss); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:.78rem;}
+.roster__detail{display:block; font-family:var(--body); font-size:.92rem; font-weight:400; color:var(--body-dim); margin-top:.15rem;}
+.cancel-box{margin-top:1.5rem;}
 
 .rule-row{display:flex; align-items:center; gap:1rem; margin:2.25rem 0 1.25rem; color:var(--wood);}
 .rule-row::before,.rule-row::after{content:""; flex:1; height:1px; background:rgba(34,30,26,.2);}
@@ -494,6 +496,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .foot__links a{color:var(--sage); text-decoration:none; font-size:.9rem; transition:color .2s ease;}
 .foot__links a:hover{color:var(--cream);}
 .foot__fine{margin-top:2rem; padding-top:1.25rem; border-top:1px solid rgba(203,214,194,.2); font-size:.78rem; opacity:.85;}
+.foot__route{margin:1.25rem 0 0; font-size:.88rem; color:var(--sage);}
+.foot__route a{color:var(--sage);}
 .foot__powered{color:#C89B4A; font-weight:600; border-bottom:1px solid rgba(200,155,74,.5); text-decoration:none;}
 .foot__powered:hover{color:#E0B968;}
 

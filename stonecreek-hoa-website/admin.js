@@ -196,10 +196,18 @@
     list.innerHTML = "";
     filtered.forEach(function (item) {
       var v = item.data;
+      /* Flagged when 3+ written reviews rated 1-2 stars: hidden from the
+         public directory until the board confirms the removal here. */
+      var lowCount = allReviews.filter(function (r) {
+        return r.data && r.data.vendorId === item.id && Number(r.data.rating || 0) <= 2;
+      }).length;
       var div = document.createElement("div");
       div.className = "item";
       div.innerHTML = "<strong>" + esc(v.name) + "</strong> · " + esc(v.category || "") +
-        "<div class='meta'>" + esc(v.phone || "") + " · " + (v.tested ? "Community Tested" : "Neighbor Lead") + "</div>";
+        "<div class='meta'>" + esc(v.phone || "") + " · " + (v.tested ? "Community Tested" : "Neighbor Lead") + "</div>" +
+        (lowCount >= 3
+          ? "<div class='meta'><strong>Flagged: " + lowCount + " low reviews (1-2 stars).</strong> This vendor is hidden from the public directory. Removal is the board's call: use Remove vendor to confirm, or delete individual low reviews from the Reviews list.</div>"
+          : "");
       var del = document.createElement("button");
       del.className = "danger"; del.textContent = "Remove vendor";
       del.addEventListener("click", function () {
@@ -284,6 +292,7 @@
       allReviews = [];
       snap.forEach(function (doc) { allReviews.push({ id: doc.id, data: doc.data() || {} }); });
       renderReviews();
+      if (allVendors.length) renderVendorsAdmin();
     });
     db.collection("vendors").orderBy("name").onSnapshot(function (snap) {
       var list = document.getElementById("vendors-list");
