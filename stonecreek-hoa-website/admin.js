@@ -56,10 +56,10 @@
   ];
 
   /* Left-tab navigation: one section at a time, hash-routed so a tab is
-     linkable and survives refresh. Default tab: Announcements. */
-  var ADMIN_TABS = ["announcements", "pending", "vendors", "reviews", "add-vendor", "access", "ask"];
+     linkable and survives refresh. Default tab: Ask the AI board assistant. */
+  var ADMIN_TABS = ["ask", "announcements", "pending", "vendors", "reviews", "add-vendor", "access"];
   function showAdminTab(name) {
-    if (ADMIN_TABS.indexOf(name) === -1) name = "announcements";
+    if (ADMIN_TABS.indexOf(name) === -1) name = "ask";
     ADMIN_TABS.forEach(function (t) {
       var link = document.querySelector('.admin-tab[data-tab="' + t + '"]');
       var panel = document.getElementById("panel-" + t);
@@ -69,7 +69,7 @@
   }
   function adminTabFromHash() {
     var h = (window.location.hash || "").replace(/^#/, "");
-    return ADMIN_TABS.indexOf(h) !== -1 ? h : "announcements";
+    return ADMIN_TABS.indexOf(h) !== -1 ? h : "ask";
   }
   document.querySelectorAll(".admin-tab").forEach(function (link) {
     link.addEventListener("click", function () {
@@ -447,18 +447,18 @@
       var btn = document.getElementById("quick-add-meeting-btn");
       var statusEl = document.getElementById("quick-add-status");
       var already = allAnnouncements.some(function (item) {
-        return item.data.message === "HOA Annual Meeting — Thursday, December 10 at 6:30 PM. See the Community Calendar on the Guide page for details.";
+        return item.data.message === "HOA Annual Meeting — Monday, December 14 at 6:30 PM. See the Community Calendar on the Guide page for details.";
       });
       if (already) { statusEl.textContent = "That annual meeting announcement is already in the list below."; return; }
       btn.disabled = true;
       statusEl.textContent = "Adding the annual meeting announcement…";
       db.collection("announcements").add({
-        message: "HOA Annual Meeting — Thursday, December 10 at 6:30 PM. See the Community Calendar on the Guide page for details.",
+        message: "HOA Annual Meeting — Monday, December 14 at 6:30 PM. See the Community Calendar on the Guide page for details.",
         type: "Urgent",
         linkText: "View the Guide",
         linkUrl: "guide.html#community-calendar",
         startAt: firebase.firestore.Timestamp.now(),
-        expiresAt: firebase.firestore.Timestamp.fromDate(new Date("2026-12-11T01:00:00Z")),
+        expiresAt: firebase.firestore.Timestamp.fromDate(new Date("2026-12-15T01:00:00Z")),
         sortOrder: 0,
         active: true,
         createdAt: firebase.firestore.FieldValue.serverTimestamp(),
@@ -519,10 +519,60 @@
   var ginaThreadId = null;
   var ginaBusy = false;
   var ginaEmptyHtml = "";
+  /* Plain paragraphs for the board member's own messages. */
   function ginaTextHtml(text) {
     return esc(text).split(/\n\s*\n/).map(function (para) {
       return "<p>" + para.replace(/\n/g, "<br>") + "</p>";
     }).join("");
+  }
+  /* Safe markdown for Gina's answers: escape HTML first, then convert
+     bold, italics, code, links, headings, and bullet/numbered lists.
+     Anything unrecognized stays plain text — never raw HTML. */
+  function ginaMarkdownHtml(text) {
+    function inline(s) {
+      s = esc(s);
+      s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/(^|[^*\w])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+      s = s.replace(/(^|[^_\w])_([^_\n]+)_/g, "$1<em>$2</em>");
+      return s;
+    }
+    function isBullet(line) { return /^[-*]\s+/.test(line); }
+    function isNumbered(line) { return /^\d+\.\s+/.test(line); }
+    function isHeading(line) { return /^#{1,3}\s+/.test(line); }
+    var lines = String(text == null ? "" : text).split(/\n/);
+    var html = "";
+    var i = 0;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      var h = line.match(/^(#{1,3})\s+(.*)$/);
+      if (h) {
+        var tag = h[1].length === 1 ? "h3" : "h4";
+        html += "<" + tag + ">" + inline(h[2]) + "</" + tag + ">";
+        i++;
+        continue;
+      }
+      if (isBullet(line) || isNumbered(line)) {
+        var ordered = isNumbered(line);
+        html += ordered ? "<ol>" : "<ul>";
+        while (i < lines.length && (isBullet(lines[i]) || isNumbered(lines[i]))) {
+          var item = lines[i].replace(/^[-*]\s+/, "").replace(/^\d+\.\s+/, "");
+          html += "<li>" + inline(item) + "</li>";
+          i++;
+        }
+        html += ordered ? "</ol>" : "</ul>";
+        continue;
+      }
+      var para = [];
+      while (i < lines.length && lines[i].trim() && !isBullet(lines[i]) && !isNumbered(lines[i]) && !isHeading(lines[i])) {
+        para.push(lines[i]);
+        i++;
+      }
+      html += "<p>" + para.map(inline).join("<br>") + "</p>";
+    }
+    return html;
   }
   function ginaAddMsg(cls, html) {
     var list = document.getElementById("gina-messages");
@@ -571,9 +621,11 @@
       thinking.remove();
       if (out && out.ok && out.answer) {
         if (out.response_id) ginaThreadId = out.response_id;
-        var html = ginaTextHtml(out.answer);
+        var html = ginaMarkdownHtml(out.answer);
         if (out.sources && out.sources.length) {
-          html += '<div class="gina-sources">Sources: ' + esc(out.sources.join("; ")) + '</div>';
+          /* The agent sometimes bolds inside the Sources line; strip the
+             markers so the list reads clean, without changing its format. */
+          html += '<div class="gina-sources">Sources: ' + esc(out.sources.join("; ").replace(/\*\*/g, "")) + '</div>';
         }
         ginaAddMsg("gina-answer", html);
       } else {

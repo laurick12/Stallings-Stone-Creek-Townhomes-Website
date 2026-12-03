@@ -22,7 +22,7 @@ it hides itself.
    deleting it. **Delete** removes it from the site right away.
 
 **Quick add:** the **Quick add: Annual Meeting** button adds the HOA Annual
-Meeting announcement (Thursday, December 10 at 6:30 PM, Urgent, linking to
+Meeting announcement (Monday, December 14 at 6:30 PM, Urgent, linking to
 the Community Calendar on the Guide page) in one click. It will not add a
 second copy if that announcement is already in the list.
 
