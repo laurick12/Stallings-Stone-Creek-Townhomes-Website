@@ -503,12 +503,11 @@
           : (v.vouches || 0) === 1
             ? 'Vouched for by 1 Stone Creek neighbor'
             : 'Community tested — no reviews yet';
-      var telHref = v.phone ? 'tel:' + v.phone.replace(/[^0-9+]/g, "") : "";
-      var callBtn = v.phone ? '<a class="vcard__btn vcard__btn--primary" href="' + escapeHtml(telHref) + '">Call ' + escapeHtml(v.phone) + '</a>' : '';
-      var webBtn = v.website ? '<a class="vcard__btn" href="' + escapeHtml(v.website) + '" target="_blank" rel="noopener">Website ↗</a>' : '';
-
+      /* Compact card: trade, badge, name, vouch line only. The full
+         review text lives in the detail view (click the card) — never
+         on the card itself. */
       return (
-        '<article class="vcard ' + (v.tested ? 'vcard--tested' : '') + '">' +
+        '<article class="vcard ' + (v.tested ? 'vcard--tested' : '') + '" tabindex="0" role="button" data-vendor-id="' + escapeHtml(v.id) + '" aria-label="' + escapeHtml(v.name) + ', ' + escapeHtml(v.category) + '. View details and reviews.">' +
           '<div>' +
             '<div class="vcard__top">' +
               '<span class="vcard__cat">' + escapeHtml(v.category) + '</span>' +
@@ -516,12 +515,6 @@
             '</div>' +
             '<h3 class="vcard__name">' + escapeHtml(v.name) + '</h3>' +
             '<p class="vcard__proof">' + escapeHtml(proof) + '</p>' +
-            '<p class="vcard__summary">' + escapeHtml(v.summary) + '</p>' +
-          '</div>' +
-          '<div class="vcard__actions">' +
-            callBtn +
-            webBtn +
-            '<button type="button" class="vcard__btn" data-vendor-id="' + escapeHtml(v.id) + '">Reviews &amp; Vouch (' + (v.reviews ? v.reviews.length : 0) + ')</button>' +
           '</div>' +
         '</article>'
       );
@@ -536,10 +529,17 @@
       });
     }
 
-    grid.querySelectorAll("[data-vendor-id]").forEach(function (btn) {
+    /* The whole card opens the detail view (click, Enter, or Space). */
+    grid.querySelectorAll(".vcard[data-vendor-id]").forEach(function (card) {
 
-      btn.addEventListener("click", function () {
-        openVendorModal(btn.dataset.vendorId);
+      card.addEventListener("click", function () {
+        openVendorModal(card.dataset.vendorId);
+      });
+      card.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openVendorModal(card.dataset.vendorId);
+        }
       });
     });
   }
@@ -558,7 +558,26 @@
     var linksEl = document.getElementById("vendor-modal-links");
     var reviewsEl = document.getElementById("vendor-modal-reviews");
     var headingEl = document.getElementById("review-form-heading");
+    var reviewForm = document.getElementById("vendor-review-form");
+    var reviewToggle = document.getElementById("review-form-toggle");
     document.getElementById("vendor-review-status").textContent = "";
+
+    /* The review form stays collapsed behind its toggle for an existing
+       vendor, and is always open when recommending a brand-new vendor
+       (there the form IS the point of the modal). */
+    function setReviewForm(open) {
+      if (!reviewForm || !reviewToggle) return;
+      reviewForm.hidden = !open;
+      reviewToggle.setAttribute("aria-expanded", String(open));
+      reviewToggle.textContent = open ? "Hide the review form ↑" : "Leave a Verified Resident Review ↓";
+    }
+    if (isNew) {
+      if (reviewToggle) reviewToggle.style.display = "none";
+      setReviewForm(true);
+    } else {
+      if (reviewToggle) reviewToggle.style.display = "";
+      setReviewForm(false);
+    }
 
     if (isNew) {
       newFields.hidden = false;
@@ -567,6 +586,7 @@
       titleEl.textContent = "Recommend a Local Service Pro";
       metaEl.textContent = "Submissions are reviewed by the Board before publishing to the live directory.";
       sumEl.textContent = "Share a contractor, plumber, electrician, or home specialist you personally hired at Stone Creek.";
+      sumEl.hidden = false;
       linksEl.innerHTML = "";
       reviewsEl.innerHTML = "";
       headingEl.textContent = "Vendor & Experience Details";
@@ -578,7 +598,15 @@
       tagEl.textContent = v.tested ? "★ Community Tested" : "Neighbor Lead";
       titleEl.textContent = v.name;
       metaEl.textContent = v.category + (v.verifiedNotes ? " · " + v.verifiedNotes : "");
-      sumEl.textContent = v.summary;
+      /* Approved vendors created from a resident suggestion carry the
+         full review text in their summary field — showing it here would
+         repeat the same review twice, so hide it when it duplicates a
+         review. A short service blurb (the original 8) still shows. */
+      var dupSummary = !!(v.summary && v.reviews && v.reviews.some(function (r) {
+        return r.text && r.text.trim() === v.summary.trim();
+      }));
+      sumEl.textContent = v.summary || "";
+      sumEl.hidden = !v.summary || dupSummary;
 
       var linksHtml = "";
       if (v.phone) {
@@ -757,6 +785,18 @@
             if (dlg && dlg.open) dlg.close();
           }, 900);
         }
+      });
+    }
+
+    var reviewToggle = document.getElementById("review-form-toggle");
+    if (reviewToggle) {
+      reviewToggle.addEventListener("click", function () {
+        var form = document.getElementById("vendor-review-form");
+        if (!form) return;
+        var open = form.hidden;
+        form.hidden = !open;
+        reviewToggle.setAttribute("aria-expanded", String(open));
+        reviewToggle.textContent = open ? "Hide the review form ↑" : "Leave a Verified Resident Review ↓";
       });
     }
 

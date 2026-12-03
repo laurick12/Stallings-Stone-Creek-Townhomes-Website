@@ -348,7 +348,9 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
   padding:1.35rem 1.45rem; background:var(--cream);
   border:1px solid rgba(34,30,26,.16); border-top:3px solid var(--wood);
   transition:transform .18s ease, box-shadow .18s ease;
+  cursor:pointer;
 }
+.vcard:focus-visible{outline:3px solid var(--forest); outline-offset:2px;}
 .vcard--tested{border-top-color:var(--gold); background:#fcf8ef;}
 .vcard:hover{transform:translateY(-2px); box-shadow:0 8px 22px rgba(15,45,30,.08);}
 .vcard__top{display:flex; justify-content:space-between; align-items:flex-start; gap:.6rem;}
@@ -477,9 +479,17 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .review-card__top{display:flex; justify-content:space-between; font-weight:700; color:var(--forest); margin-bottom:.25rem; font-size:.8rem;}
 .review-card p{margin:0; color:var(--body-dim);}
 
+/* The review form hides behind this toggle in the vendor detail view —
+   one tap opens it, one tap closes it again. */
+.review-form-toggle{width:100%; margin-bottom:1rem; justify-content:center;}
+
 .modal-form{background:var(--cream-2); padding:1.1rem 1.2rem; border:1px solid rgba(34,30,26,.14);}
 .modal-form h4{font-size:1.12rem; color:var(--forest); margin-bottom:.75rem;}
 .form-grid{display:grid; grid-template-columns:1fr 1fr; gap:.75rem; margin-bottom:.75rem;}
+/* The hidden attribute must win over display rules (e.g. .form-grid's
+   display:grid) — otherwise the new-vendor fields show inside every
+   existing vendor's detail modal. */
+[hidden]{display:none !important;}
 .modal-form label span{display:block; font-size:.76rem; font-weight:700; color:var(--forest); margin-bottom:.25rem;}
 .form-full{display:block; margin-bottom:.85rem;}
 .checkbox-ack{display:flex; align-items:flex-start; gap:.6rem; font-size:.85rem; margin:.75rem 0 1rem; cursor:pointer;}
