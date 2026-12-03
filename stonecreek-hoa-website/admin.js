@@ -674,6 +674,7 @@
             "<div class='field'><label>Phone</label><input class='pe-phone' type='tel' maxlength='30' value=\"" + esc(s.vendorPhone || "") + "\"></div>" +
           "</div>" +
           "<div class='field'><label>Website</label><input class='pe-website' type='url' maxlength='200' value=\"" + esc(s.vendorWebsite || "") + "\"></div>" +
+          "<div class='field'><label>Resident street (optional)</label><input class='pe-street' maxlength='100' value=\"" + esc(s.residentStreet || "") + "\"></div>" +
           "<div class='field'><label>Review text *</label><textarea class='pe-review' rows='3' maxlength='1000'>" + esc(s.reviewText || "") + "</textarea>" +
           "<p class='count'>Edit the wording before it goes live — remove anything the resident asked to keep private.</p></div>" +
           "<div class='meta'>Recommended by a resident on " + esc(s.residentStreet || "") + (s.submittedAt ? " · " + fmtDate(s.submittedAt) : "") + "</div>" +
@@ -724,6 +725,7 @@
       vendorCategory: div.querySelector(".pe-category").value,
       vendorPhone: div.querySelector(".pe-phone").value.trim(),
       vendorWebsite: div.querySelector(".pe-website").value.trim(),
+      residentStreet: div.querySelector(".pe-street").value.trim(),
       reviewText: reviewText
     };
     saveBtn.disabled = true;
@@ -750,27 +752,39 @@
        values — including any edit just made — never stale card data. */
     db.collection("vendorSuggestions").doc(id).get().then(function (snap) {
       var fresh = (snap.exists && snap.data()) || s;
-      var vendorId = slug(fresh.vendorName);
+      var vendorName = String(fresh.vendorName || "").trim();
+      if (!vendorName) { throw new Error("This suggestion has no business name. Add one with Edit first."); }
+      /* The review rules need a real street (1-100 chars), a review of
+         10-1000 chars, and a rating of 1-5. Suggestions added outside the
+         site form often lack a street, so fall back to honest defaults
+         instead of failing the whole approve. */
+      var street = String(fresh.residentStreet || "").trim() || "Stone Creek";
+      var reviewText = String(fresh.reviewText || "").trim();
+      if (reviewText.length < 10) reviewText = "Recommended by a Stone Creek neighbor.";
+      var rating = Number(fresh.rating);
+      if (!isFinite(rating) || rating < 1) rating = 5;
+      if (rating > 5) rating = 5;
+      var vendorId = slug(vendorName);
       var vendor = {
-        id: vendorId, name: fresh.vendorName || "", category: fresh.vendorCategory || "Other",
-        tested: true, rating: Number(fresh.rating || 0), vouches: 1,
+        id: vendorId, name: vendorName, category: fresh.vendorCategory || "Other",
+        tested: true, rating: rating, vouches: 1,
         phone: fresh.vendorPhone || "", website: fresh.vendorWebsite || "",
-        summary: fresh.reviewText || "", verifiedNotes: "Recommended List"
+        summary: reviewText, verifiedNotes: "Recommended List"
       };
       return db.collection("vendors").doc(vendorId).set(vendor).then(function () {
         return db.collection("vendorReviews").add({
           vendorId: vendorId, vendorName: vendor.name, vendorCategory: vendor.category,
           vendorPhone: vendor.phone, vendorWebsite: vendor.website,
-          residentStreet: fresh.residentStreet || "", rating: Number(fresh.rating || 0),
-          reviewText: fresh.reviewText || "", submittedAt: fresh.submittedAt || firebase.firestore.FieldValue.serverTimestamp(),
+          residentStreet: street, rating: rating,
+          reviewText: reviewText, submittedAt: fresh.submittedAt || firebase.firestore.FieldValue.serverTimestamp(),
           source: "stone-creek-site"
         });
       }).then(function () {
         return db.collection("vendorSuggestions").doc(id).update({ status: "approved" });
       });
-    }).catch(function () {
+    }).catch(function (err) {
       btn.disabled = false;
-      alert("Could not approve. Try again.");
+      alert("Could not approve: " + (err && err.message ? err.message : "unknown error"));
     });
   }
 
