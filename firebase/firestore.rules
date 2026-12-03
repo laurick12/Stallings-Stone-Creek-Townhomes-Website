@@ -74,6 +74,15 @@ service cloud.firestore {
       allow create, update, delete: if isBoard();
     }
 
+    // Announcements: anyone can read them (they show as the banner on the
+    // public site), only the board can add, change or remove one (from the
+    // Announcements section of the admin page). The site itself filters to
+    // active announcements inside their start/expiry window.
+    match /announcements/{announcementId} {
+      allow read: if true;
+      allow create, update, delete: if isBoard();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
