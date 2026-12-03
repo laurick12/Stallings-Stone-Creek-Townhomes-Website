@@ -41,7 +41,7 @@
 <body>
 <main class="admin">
   <h1>Board Admin</h1>
-  <p class="lede">Stone Creek Townhomes — vendor suggestions, reviews, and the directory. Board members only.</p>
+  <p class="lede">Stone Creek Townhomes — announcements, vendor suggestions, reviews, and the directory. Board members only.</p>
   <p id="admin-status">Loading…</p>
   <div id="admin-signin" style="display:none">
     <button id="signin-btn" class="primary" type="button">Sign in with Google</button>
@@ -74,6 +74,32 @@
         <p id="add-vendor-status" class="count"></p>
         <button class="primary" type="submit">Add vendor to directory</button>
       </form>
+    </div>
+    <div class="card">
+      <h2>Announcements</h2>
+      <p class="lede">What shows in the banner at the top of every page. Only announcements that are switched on and inside their start and expiration dates show — everything else stays hidden, and an expired one disappears on its own.</p>
+      <button id="quick-add-meeting-btn" class="primary" type="button">Quick add: Annual Meeting</button>
+      <p id="quick-add-status" class="count"></p>
+      <form id="announcement-form">
+        <div class="field"><label for="an-message">Message *</label><textarea id="an-message" rows="3" required maxlength="300" placeholder="e.g. HOA Annual Meeting — Thursday, December 10 at 6:30 PM."></textarea></div>
+        <div class="field-row">
+          <div class="field"><label for="an-type">Type</label><select id="an-type"><option value="Urgent">Urgent</option><option value="Info">Info</option></select></div>
+          <div class="field"><label for="an-sort">Display order (lowest shows first)</label><input id="an-sort" type="number" value="0" step="1" min="0"></div>
+          <div class="field"><label><input id="an-active" type="checkbox" style="width:auto" checked> Show this announcement</label></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="an-link-text">Link text (optional)</label><input id="an-link-text" maxlength="60" placeholder="e.g. View the Guide"></div>
+          <div class="field"><label for="an-link-url">Link address (optional)</label><input id="an-link-url" maxlength="300" placeholder="e.g. guide.html#community-calendar"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="an-start">Start showing (leave blank to show right away)</label><input id="an-start" type="datetime-local"></div>
+          <div class="field"><label for="an-expires">Stop showing (leave blank for no end date)</label><input id="an-expires" type="datetime-local"></div>
+        </div>
+        <p id="announcement-status" class="count"></p>
+        <button id="announcement-submit-btn" class="primary" type="submit">Add announcement</button>
+        <button id="announcement-cancel-btn" type="button" style="display:none">Cancel edit</button>
+      </form>
+      <div id="announcements-list" style="margin-top:12px"><p class="empty">Loading…</p></div>
     </div>
     <div class="card">
       <h2>Pending vendor suggestions (<span id="pending-count">0</span>)</h2>

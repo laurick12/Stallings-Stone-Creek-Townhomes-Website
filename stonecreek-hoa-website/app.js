@@ -20,11 +20,10 @@
     firebaseConfig: null
   };
 
-  /* Embedded fallback data so local file:// preview works without CORS issues */
-  /* Announcements: announcements.json is the single source of truth.
-     No hardcoded fallback — if the JSON cannot be fetched, show no banner
-     rather than a stale meeting. See ANNOUNCEMENTS.md to add/remove. */
-  var FALLBACK_ANNOUNCEMENTS = [];
+  /* Announcements: Firestore collection "announcements" is the single
+     source of truth (managed from the Announcements section of admin.html).
+     No hardcoded fallback — if the read fails or nothing is live, show no
+     banner rather than a stale meeting. */
   var FALLBACK_VENDORS = [{"id": "yuri-handyman", "name": "Yuri Handyman", "category": "Handyman", "tested": true, "rating": 5.0, "vouches": 1, "phone": "(732) 268-9521", "website": "", "summary": "Community member recommended handyman services.", "verifiedNotes": "Recommended List", "reviews": []}, {"id": "white-electric", "name": "White Electric Company", "category": "Electrical", "tested": true, "rating": 5.0, "vouches": 1, "phone": "(704) 594-4612", "website": "https://whiteelectriccompany.com", "summary": "EV Charger Installation.", "verifiedNotes": "Recommended List", "reviews": []}, {"id": "brewer-mechanical", "name": "Brewer Mechanical", "category": "HVAC", "tested": true, "rating": 5.0, "vouches": 1, "phone": "(704) 792-5588", "website": "", "summary": "Heat and AC Repair.", "verifiedNotes": "Recommended List \u00b7 Contact: Andy Brewer (Breuermec.hvac@gmail.com)", "reviews": []}, {"id": "tactical-pest", "name": "Tactical Pest & Termite Solutions", "category": "Pest Control", "tested": true, "rating": 5.0, "vouches": 1, "phone": "(704) 954-8455", "website": "https://tactical-pest.com", "summary": "Pest Control Services \u2013 Mint Hill, NC.", "verifiedNotes": "Recommended List \u00b7 Contact: Gary Wojciechowicz (info@tactical-pest.com)", "reviews": []}, {"id": "blue-cedar-residential", "name": "Blue Cedar Residential", "category": "Handyman", "tested": false, "rating": 0, "vouches": 0, "phone": "(980) 833-5454", "website": "", "summary": "Handyman / Locksmith services.", "verifiedNotes": "Local Support List (Unvetted) \u00b7 Contact: Jon Cannup (Bluecedarresidential@gmail.com)", "reviews": []}, {"id": "cottagecare-charlotte", "name": "CottageCare of Charlotte", "category": "Cleaning", "tested": false, "rating": 0, "vouches": 0, "phone": "(704) 847-8660", "website": "", "summary": "House Cleaning in Charlotte, NC.", "verifiedNotes": "Local Support List (Unvetted) \u00b7 Contact: Adam Strader", "reviews": []}, {"id": "queenbees-pest", "name": "QueenBee's Pest Solutions", "category": "Pest Control", "tested": false, "rating": 0, "vouches": 0, "phone": "(980) 414-2819", "website": "", "summary": "Pest control solutions.", "verifiedNotes": "Local Support List (Unvetted) \u00b7 Contact: Keenan (queenbeespest@gmail.com)", "reviews": []}, {"id": "sparkle-squad", "name": "Sparkle Squad", "category": "Cleaning", "tested": false, "rating": 0, "vouches": 0, "phone": "(704) 593-9559", "website": "", "summary": "Professional Window Cleaning and Pressure Washing Services.", "verifiedNotes": "Local Support List (Unvetted)", "reviews": []}];
 
   /* ------------------------------------------------------------
@@ -102,8 +101,32 @@
   function getDismissed() { return getList(DISMISSED_KEY); }
   function saveDismissed(id) { saveToList(DISMISSED_KEY, id); }
 
-  var SEVERITY_RANK = { urgent: 0, important: 1, info: 2 };
-  var SEVERITY_LABEL = { urgent: "Urgent", important: "Important", info: "Info" };
+  /* Firestore announcement docs: message, type ("Urgent" or "Info"),
+     linkText, linkUrl, startAt, expiresAt, sortOrder, active, createdAt.
+     startAt / expiresAt / createdAt may be Firestore Timestamps, ISO
+     strings, or epoch millis — normalize all three to millis. */
+  function toMillis(v) {
+    if (v == null) return null;
+    try {
+      if (typeof v.toDate === "function") return v.toDate().getTime();
+      if (typeof v === "number") return v;
+      var t = Date.parse(v);
+      return isNaN(t) ? null : t;
+    } catch (e) { return null; }
+  }
+  function sortAnnouncements(items) {
+    return items.slice().sort(function (a, b) {
+      var sa = (a.sortOrder == null ? 9999 : Number(a.sortOrder) || 0);
+      var sb = (b.sortOrder == null ? 9999 : Number(b.sortOrder) || 0);
+      if (sa !== sb) return sa - sb;
+      var ca = toMillis(a.createdAt) || 0;
+      var cb = toMillis(b.createdAt) || 0;
+      return ca - cb;
+    });
+  }
+
+  var SEVERITY_RANK = { urgent: 0, info: 1 };
+  var SEVERITY_LABEL = { urgent: "Urgent", info: "Info" };
 
   function initBanner(items) {
     var banner = document.getElementById("site-banner");
@@ -113,10 +136,17 @@
     var now = Date.now();
     var dismissed = getDismissed();
     var collapsed = getList(COLLAPSED_KEY);
+    /* Live only: active, and now inside the start/expiry window.
+       A missing startAt means live already; a missing expiresAt
+       means it does not expire on its own. */
     var active = items.filter(function (a) {
-      if (!a || !a.id || !a.title) return false;
-      if (a.expiresAt && Date.parse(a.expiresAt) < now) return false;
-      if (a.severity !== "urgent" && dismissed.indexOf(a.id) !== -1) return false;
+      if (!a || !a.id || !a.message) return false;
+      if (a.active !== true) return false;
+      var start = toMillis(a.startAt);
+      if (start != null && start > now) return false;
+      var end = toMillis(a.expiresAt);
+      if (end != null && end < now) return false;
+      if (String(a.type || "").toLowerCase() !== "urgent" && dismissed.indexOf(a.id) !== -1) return false;
       return true;
     });
 
@@ -125,18 +155,13 @@
       if (pill) pill.hidden = true;
       return;
     }
-    /* Highest severity first, then soonest to expire */
-    active.sort(function (a, b) {
-      var ra = SEVERITY_RANK[a.severity] == null ? 1 : SEVERITY_RANK[a.severity];
-      var rb = SEVERITY_RANK[b.severity] == null ? 1 : SEVERITY_RANK[b.severity];
-      if (ra !== rb) return ra - rb;
-      return (Date.parse(a.expiresAt || "9999") || 0) - (Date.parse(b.expiresAt || "9999") || 0);
-    });
+    /* Display order from the board: sortOrder first, then oldest created. */
+    active = sortAnnouncements(active);
 
     var current = active[0];
-    var severity = SEVERITY_RANK[current.severity] == null ? "important" : current.severity;
+    var severity = String(current.type || "").toLowerCase() === "urgent" ? "urgent" : "info";
     var isUrgent = severity === "urgent";
-    var label = SEVERITY_LABEL[severity] || "Important";
+    var label = SEVERITY_LABEL[severity] || "Info";
 
     /* Urgent collapsed to a pill in the sticky header — not dismissed.
        It returns as a full banner on the next page load until removed or expired. */
@@ -159,22 +184,22 @@
     banner.dataset.severity = severity;
     document.getElementById("banner-badge").textContent = label;
     document.getElementById("banner-text").textContent =
-      current.title + (active.length > 1 ? "  (" + active.length + " notices)" : "");
+      current.message + (active.length > 1 ? "  (" + active.length + " notices)" : "");
 
     var linkEl = document.getElementById("banner-link");
     linkEl.hidden = true;
     linkEl.removeAttribute("target");
-    if (current.actionHref && current.actionLabel) {
+    if (current.linkUrl && current.linkText) {
       var PAGE_OF = { about: "index.html", vendors: "vendors.html", guide: "guide.html", "pavilion-guide": "guide.html#pavilion-guide", "parking-guide": "guide.html#parking-guide", resources: "resources.html", "arc-precheck": "resources.html#arc-precheck", "responsibility-matrix": "resources.html#responsibility-matrix", board: "resources.html#board", faq: "resources.html#faq" };
-      var href = current.actionHref;
+      var href = current.linkUrl;
       if (href.charAt(0) === "#") {
         var key = href.slice(1);
         href = PAGE_OF[key] || href;
       }
       linkEl.href = href;
-      linkEl.textContent = current.actionLabel;
+      linkEl.textContent = current.linkText;
       linkEl.hidden = false;
-      if (/^https?:/.test(current.actionHref)) {
+      if (/^https?:/.test(current.linkUrl)) {
         linkEl.target = "_blank";
         linkEl.rel = "noopener";
       }
@@ -208,12 +233,12 @@
     if (detailsBtn && alertModal) {
       detailsBtn.onclick = function () {
         document.getElementById("alert-modal-badge").textContent = label + (isUrgent ? " Alert" : " Notice");
-        document.getElementById("alert-modal-title").textContent = current.title;
-        document.getElementById("alert-modal-body").textContent = current.details || current.title;
+        document.getElementById("alert-modal-title").textContent = current.message;
+        document.getElementById("alert-modal-body").textContent = current.message;
         var modalCta = document.getElementById("alert-modal-cta");
-        if (current.actionHref) {
-          modalCta.href = current.actionHref;
-          modalCta.textContent = current.actionLabel || "View Details";
+        if (current.linkUrl) {
+          modalCta.href = current.linkUrl;
+          modalCta.textContent = current.linkText || "View Details";
           modalCta.hidden = false;
         } else {
           modalCta.hidden = true;
@@ -223,6 +248,25 @@
     }
 
     banner.hidden = false;
+  }
+
+  /* Live banner feed: the whole announcements collection, filtered and
+     sorted in the browser (no composite index needed). On a read error,
+     or when Firebase is not configured, the banner stays hidden — never
+     show a stale announcement. Called once Firebase is initialized. */
+  function initAnnouncementsFromFirestore() {
+    if (!firebaseDb) return;
+    firebaseDb.collection("announcements").onSnapshot(function (snap) {
+      var items = [];
+      snap.forEach(function (doc) {
+        var a = doc.data() || {};
+        a.id = doc.id;
+        items.push(a);
+      });
+      initBanner(items);
+    }, function () {
+      initBanner([]);
+    });
   }
 
 
@@ -610,6 +654,7 @@
     try {
       if (!firebase.apps.length) firebase.initializeApp(fbConfig);
       firebaseDb = firebase.firestore();
+      initAnnouncementsFromFirestore();
       /* Vendors live in Firestore once the board loads them from the admin
          page. Until then (empty collection), vendors.json stays the source. */
       firebaseDb.collection("vendors").onSnapshot(function (snap) {
@@ -942,10 +987,9 @@
 /* ------------------------------------------------------------
      10. Load JSON Feeds (with local file:// fallback)
      ------------------------------------------------------------ */
-  fetch("announcements.json", { cache: "no-store" })
-    .then(function (r) { return r.ok ? r.json() : []; })
-    .then(initBanner)
-    .catch(function () { initBanner([]); });
+  /* Announcements no longer come from a JSON file — they are read live
+     from Firestore by initAnnouncementsFromFirestore() once Firebase is
+     initialized inside initFirebaseReviews(). No banner until then. */
 
   fetch("vendors.json", { cache: "no-store" })
     .then(function (r) { return r.ok ? r.json() : FALLBACK_VENDORS; })

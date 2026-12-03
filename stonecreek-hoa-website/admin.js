@@ -19,6 +19,27 @@
       return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     } catch (e) { return ""; }
   }
+  function fmtDateTime(ts) {
+    if (ts == null) return "—";
+    try {
+      var d = ts && ts.toDate ? ts.toDate() : new Date(ts);
+      return d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+    } catch (e) { return ""; }
+  }
+  /* "datetime-local" value for a Firestore Timestamp (local time). */
+  function toLocalInput(ts) {
+    if (ts == null) return "";
+    var d = ts && ts.toDate ? ts.toDate() : new Date(ts);
+    if (isNaN(d.getTime())) return "";
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function tsFromInput(value) {
+    if (!value) return null;
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return null;
+    return firebase.firestore.Timestamp.fromDate(d);
+  }
 
   /* The 8 vendors already on the site, for the one-time load into Firestore. */
   var SEED_VENDORS = [
@@ -220,7 +241,165 @@
     });
   }
 
+  /* ------------------------------------------------------------
+     Announcements (banner on every public page)
+     ------------------------------------------------------------ */
+  var allAnnouncements = [];
+  var editingAnnouncementId = null;
+
+  function announcementStatus(a) {
+    if (a.active !== true) return "Hidden — switched off";
+    var now = Date.now();
+    var start = a.startAt && a.startAt.toDate ? a.startAt.toDate().getTime() : (a.startAt ? Date.parse(a.startAt) : null);
+    if (start != null && !isNaN(start) && start > now) return "Scheduled — starts " + fmtDateTime(a.startAt);
+    var end = a.expiresAt && a.expiresAt.toDate ? a.expiresAt.toDate().getTime() : (a.expiresAt ? Date.parse(a.expiresAt) : null);
+    if (end != null && !isNaN(end) && end < now) return "Expired";
+    return "Live now";
+  }
+
+  function renderAnnouncements() {
+    var list = document.getElementById("announcements-list");
+    if (!list) return;
+    if (!allAnnouncements.length) { list.innerHTML = "<p class='empty'>No announcements yet. Use the form above, or the Quick add button for the annual meeting.</p>"; return; }
+    var sorted = allAnnouncements.slice().sort(function (a, b) {
+      var sa = (a.data.sortOrder == null ? 9999 : Number(a.data.sortOrder) || 0);
+      var sb = (b.data.sortOrder == null ? 9999 : Number(b.data.sortOrder) || 0);
+      if (sa !== sb) return sa - sb;
+      var ca = a.data.createdAt && a.data.createdAt.toDate ? a.data.createdAt.toDate().getTime() : 0;
+      var cb = b.data.createdAt && b.data.createdAt.toDate ? b.data.createdAt.toDate().getTime() : 0;
+      return ca - cb;
+    });
+    list.innerHTML = "";
+    sorted.forEach(function (item) {
+      var a = item.data;
+      var status = announcementStatus(a);
+      var div = document.createElement("div");
+      div.className = "item";
+      div.innerHTML = "<strong>" + esc(a.message || "") + "</strong> · " + esc(a.type || "Info") +
+        "<div class='meta'>" + esc(status) + " · Order " + (a.sortOrder == null ? 0 : a.sortOrder) +
+        " · Starts " + esc(fmtDateTime(a.startAt)) + " · Ends " + esc(fmtDateTime(a.expiresAt)) +
+        (a.linkText ? " · Link: " + esc(a.linkText) + " → " + esc(a.linkUrl || "") : "") + "</div>";
+      var row = document.createElement("div");
+      row.className = "row";
+      var toggle = document.createElement("button");
+      toggle.textContent = a.active === true ? "Switch off" : "Switch on";
+      toggle.addEventListener("click", function () {
+        toggle.disabled = true;
+        db.collection("announcements").doc(item.id).update({ active: a.active !== true }).catch(function () {
+          toggle.disabled = false; alert("Could not change that. Try again.");
+        });
+      });
+      var edit = document.createElement("button");
+      edit.textContent = "Edit";
+      edit.addEventListener("click", function () { startEditAnnouncement(item); });
+      var del = document.createElement("button");
+      del.className = "danger"; del.textContent = "Delete";
+      del.addEventListener("click", function () {
+        if (!confirm("Delete this announcement? It will disappear from the site right away.")) return;
+        del.disabled = true;
+        db.collection("announcements").doc(item.id).delete().catch(function () {
+          del.disabled = false; alert("Could not delete. Try again.");
+        });
+      });
+      row.appendChild(toggle); row.appendChild(edit); row.appendChild(del);
+      div.appendChild(row);
+      list.appendChild(div);
+    });
+  }
+
+  function resetAnnouncementForm() {
+    editingAnnouncementId = null;
+    document.getElementById("announcement-form").reset();
+    document.getElementById("an-active").checked = true;
+    document.getElementById("an-sort").value = "0";
+    document.getElementById("announcement-submit-btn").textContent = "Add announcement";
+    document.getElementById("announcement-cancel-btn").style.display = "none";
+    document.getElementById("announcement-status").textContent = "";
+  }
+
+  function startEditAnnouncement(item) {
+    var a = item.data;
+    editingAnnouncementId = item.id;
+    document.getElementById("an-message").value = a.message || "";
+    document.getElementById("an-type").value = a.type === "Urgent" ? "Urgent" : "Info";
+    document.getElementById("an-link-text").value = a.linkText || "";
+    document.getElementById("an-link-url").value = a.linkUrl || "";
+    document.getElementById("an-start").value = toLocalInput(a.startAt);
+    document.getElementById("an-expires").value = toLocalInput(a.expiresAt);
+    document.getElementById("an-sort").value = (a.sortOrder == null ? 0 : a.sortOrder);
+    document.getElementById("an-active").checked = a.active !== false;
+    document.getElementById("announcement-submit-btn").textContent = "Save changes";
+    document.getElementById("announcement-cancel-btn").style.display = "";
+    document.getElementById("announcement-status").textContent = "Editing — save, or cancel to start over.";
+    document.getElementById("an-message").focus();
+    window.scrollTo({ top: document.getElementById("announcement-form").offsetTop - 20, behavior: "smooth" });
+  }
+
   function initAdminLists() {
+    document.getElementById("announcement-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var statusEl = document.getElementById("announcement-status");
+      var message = document.getElementById("an-message").value.trim();
+      if (!message) { statusEl.textContent = "Enter the announcement message."; return; }
+      var data = {
+        message: message,
+        type: document.getElementById("an-type").value,
+        linkText: document.getElementById("an-link-text").value.trim(),
+        linkUrl: document.getElementById("an-link-url").value.trim(),
+        startAt: tsFromInput(document.getElementById("an-start").value),
+        expiresAt: tsFromInput(document.getElementById("an-expires").value),
+        sortOrder: Number(document.getElementById("an-sort").value) || 0,
+        active: document.getElementById("an-active").checked
+      };
+      statusEl.textContent = editingAnnouncementId ? "Saving changes…" : "Adding announcement…";
+      var done;
+      if (editingAnnouncementId) {
+        done = db.collection("announcements").doc(editingAnnouncementId).update(data).then(function () {
+          statusEl.textContent = "Saved. The banner updates on the site right away.";
+          resetAnnouncementForm();
+        });
+      } else {
+        data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+        data.createdBy = (auth.currentUser && auth.currentUser.email) || "";
+        done = db.collection("announcements").add(data).then(function () {
+          statusEl.textContent = data.active ? "Added — it is live on the site now." : "Added, switched off — switch it on below when ready.";
+          resetAnnouncementForm();
+        });
+      }
+      done.catch(function () { statusEl.textContent = "Could not save. Try again."; });
+    });
+    document.getElementById("announcement-cancel-btn").addEventListener("click", function () {
+      resetAnnouncementForm();
+    });
+    document.getElementById("quick-add-meeting-btn").addEventListener("click", function () {
+      var btn = document.getElementById("quick-add-meeting-btn");
+      var statusEl = document.getElementById("quick-add-status");
+      var already = allAnnouncements.some(function (item) {
+        return item.data.message === "HOA Annual Meeting — Thursday, December 10 at 6:30 PM. See the Community Calendar on the Guide page for details.";
+      });
+      if (already) { statusEl.textContent = "That annual meeting announcement is already in the list below."; return; }
+      btn.disabled = true;
+      statusEl.textContent = "Adding the annual meeting announcement…";
+      db.collection("announcements").add({
+        message: "HOA Annual Meeting — Thursday, December 10 at 6:30 PM. See the Community Calendar on the Guide page for details.",
+        type: "Urgent",
+        linkText: "View the Guide",
+        linkUrl: "guide.html#community-calendar",
+        startAt: firebase.firestore.Timestamp.now(),
+        expiresAt: firebase.firestore.Timestamp.fromDate(new Date("2026-12-11T01:00:00Z")),
+        sortOrder: 0,
+        active: true,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        createdBy: (auth.currentUser && auth.currentUser.email) || ""
+      }).then(function () {
+        statusEl.textContent = "Added — the annual meeting banner is live on the site now.";
+        btn.disabled = false;
+      }).catch(function () {
+        statusEl.textContent = "Could not add it. Try again.";
+        btn.disabled = false;
+      });
+    });
+
     document.getElementById("reviews-search").addEventListener("input", function (e) {
       reviewsQuery = e.target.value; reviewsShown = 20; renderReviews();
     });
@@ -262,6 +441,13 @@
   }
 
   function loadAll() {
+    db.collection("announcements").onSnapshot(function (snap) {
+      allAnnouncements = [];
+      snap.forEach(function (doc) { allAnnouncements.push({ id: doc.id, data: doc.data() || {} }); });
+      renderAnnouncements();
+    }, function () {
+      document.getElementById("announcements-list").innerHTML = "<p class='empty'>Could not load announcements. Check your connection and refresh.</p>";
+    });
     db.collection("vendorSuggestions").where("status", "==", "pending").orderBy("submittedAt", "desc").onSnapshot(function (snap) {
       var list = document.getElementById("pending-list");
       document.getElementById("pending-count").textContent = snap.size;
