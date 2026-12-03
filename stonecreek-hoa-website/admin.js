@@ -273,6 +273,23 @@
   var allAnnouncements = [];
   var editingAnnouncementId = null;
 
+  /* Pending vendor suggestions: docs as last read, plus which one (if any)
+     is being edited inline. While an edit is open the list is not
+     re-rendered from snapshots, so typing is never wiped by a refresh. */
+  var allPending = [];
+  var editingPendingId = null;
+
+  /* Same trade list as the Add-a-vendor form, so an edited suggestion can
+     pick any trade the directory already supports. */
+  var TRADE_OPTIONS = ["Handyman", "Electrical", "HVAC", "Plumbing", "Pest Control", "Cleaning", "Landscaping", "Painting", "Other"];
+  function tradeOptionsHtml(selected) {
+    var opts = TRADE_OPTIONS.slice();
+    if (selected && opts.indexOf(selected) === -1) opts.unshift(selected);
+    return opts.map(function (t) {
+      return "<option" + (t === selected ? " selected" : "") + ">" + esc(t) + "</option>";
+    }).join("");
+  }
+
   function announcementStatus(a) {
     if (a.active !== true) return "Hidden — switched off";
     var now = Date.now();
@@ -508,11 +525,9 @@
        empty with no error shown. Sort newest-first in the browser instead
        (docs without submittedAt sort last), and surface read errors. */
     db.collection("vendorSuggestions").where("status", "==", "pending").onSnapshot(function (snap) {
-      var list = document.getElementById("pending-list");
       document.getElementById("pending-count").textContent = snap.size;
       var tabBadge = document.getElementById("pending-count-tab");
       if (tabBadge) { tabBadge.textContent = snap.size; tabBadge.style.display = snap.size ? "" : "none"; }
-      if (snap.empty) { list.innerHTML = "<p class='empty'>No pending suggestions.</p>"; return; }
       var docs = [];
       snap.forEach(function (doc) { docs.push({ id: doc.id, data: doc.data() || {} }); });
       docs.sort(function (a, b) {
@@ -520,27 +535,11 @@
         var tb = b.data.submittedAt && b.data.submittedAt.toDate ? b.data.submittedAt.toDate().getTime() : 0;
         return tb - ta;
       });
-      list.innerHTML = "";
-      docs.forEach(function (item) {
-        var s = item.data;
-        var div = document.createElement("div");
-        div.className = "item";
-        div.innerHTML = "<strong>" + esc(s.vendorName) + "</strong> · " + esc(s.vendorCategory || "") +
-          "<div class='meta'>" + esc(s.vendorPhone || "") + (s.vendorWebsite ? " · <a href='" + esc(s.vendorWebsite) + "' target='_blank' rel='noopener'>" + esc(s.vendorWebsite) + "</a>" : "") +
-          " · Recommended by a resident on " + esc(s.residentStreet || "") + (s.submittedAt ? " · " + fmtDate(s.submittedAt) : "") + "</div>" +
-          "<p>“" + esc(s.reviewText || "") + "” — " + Number(s.rating || 0) + "/5</p>";
-        var row = document.createElement("div");
-        row.className = "row";
-        var ok = document.createElement("button");
-        ok.className = "primary"; ok.textContent = "Approve — add to directory";
-        ok.addEventListener("click", function () { approveSuggestion(item.id, s, ok); });
-        var no = document.createElement("button");
-        no.textContent = "Reject";
-        no.addEventListener("click", function () { rejectSuggestion(item.id, no); });
-        row.appendChild(ok); row.appendChild(no);
-        div.appendChild(row);
-        list.appendChild(div);
-      });
+      allPending = docs;
+      /* Never wipe an edit in progress: while a card is being edited, the
+         fresh data waits in allPending until Save or Cancel re-renders. */
+      if (editingPendingId) return;
+      renderPendingList();
     }, function (err) {
       document.getElementById("pending-list").innerHTML = "<p class='empty'>Could not load pending suggestions (" + ((err && err.code) || "unknown error") + "). Check your connection and refresh.</p>";
     });
@@ -565,25 +564,119 @@
     });
   }
 
+  function renderPendingList() {
+    var list = document.getElementById("pending-list");
+    if (!list) return;
+    if (!allPending.length) { list.innerHTML = "<p class='empty'>No pending suggestions.</p>"; return; }
+    list.innerHTML = "";
+    allPending.forEach(function (item) {
+      var s = item.data;
+      var div = document.createElement("div");
+      div.className = "item";
+      if (item.id === editingPendingId) {
+        /* Edit form for this card, prefilled with the suggestion's current
+           values. The street line stays visible but is not editable. */
+        div.innerHTML =
+          "<div class='field'><label>Business name *</label><input class='pe-name' required maxlength='100' value=\"" + esc(s.vendorName || "") + "\"></div>" +
+          "<div class='field-row'>" +
+            "<div class='field'><label>Trade</label><select class='pe-category'>" + tradeOptionsHtml(s.vendorCategory || "Other") + "</select></div>" +
+            "<div class='field'><label>Phone</label><input class='pe-phone' type='tel' maxlength='30' value=\"" + esc(s.vendorPhone || "") + "\"></div>" +
+          "</div>" +
+          "<div class='field'><label>Website</label><input class='pe-website' type='url' maxlength='200' value=\"" + esc(s.vendorWebsite || "") + "\"></div>" +
+          "<div class='field'><label>Review text *</label><textarea class='pe-review' rows='3' maxlength='1000'>" + esc(s.reviewText || "") + "</textarea>" +
+          "<p class='count'>Edit the wording before it goes live — remove anything the resident asked to keep private.</p></div>" +
+          "<div class='meta'>Recommended by a resident on " + esc(s.residentStreet || "") + (s.submittedAt ? " · " + fmtDate(s.submittedAt) : "") + "</div>" +
+          "<p class='count pe-status'></p>";
+        var row = document.createElement("div");
+        row.className = "row";
+        var save = document.createElement("button");
+        save.className = "primary"; save.textContent = "Save changes";
+        save.addEventListener("click", function () { savePendingEdit(item.id, div, save); });
+        var cancel = document.createElement("button");
+        cancel.textContent = "Cancel";
+        cancel.addEventListener("click", function () { editingPendingId = null; renderPendingList(); });
+        row.appendChild(save); row.appendChild(cancel);
+        div.appendChild(row);
+      } else {
+        div.innerHTML = "<strong>" + esc(s.vendorName) + "</strong> · " + esc(s.vendorCategory || "") +
+          "<div class='meta'>" + esc(s.vendorPhone || "") + (s.vendorWebsite ? " · <a href='" + esc(s.vendorWebsite) + "' target='_blank' rel='noopener'>" + esc(s.vendorWebsite) + "</a>" : "") +
+          " · Recommended by a resident on " + esc(s.residentStreet || "") + (s.submittedAt ? " · " + fmtDate(s.submittedAt) : "") + "</div>" +
+          "<p>“" + esc(s.reviewText || "") + "” — " + Number(s.rating || 0) + "/5</p>";
+        var row = document.createElement("div");
+        row.className = "row";
+        var ok = document.createElement("button");
+        ok.className = "primary"; ok.textContent = "Approve — add to directory";
+        ok.addEventListener("click", function () { approveSuggestion(item.id, s, ok); });
+        var edit = document.createElement("button");
+        edit.textContent = "Edit";
+        edit.addEventListener("click", function () { editingPendingId = item.id; renderPendingList(); });
+        var no = document.createElement("button");
+        no.textContent = "Reject";
+        no.addEventListener("click", function () { rejectSuggestion(item.id, no); });
+        row.appendChild(ok); row.appendChild(edit); row.appendChild(no);
+        div.appendChild(row);
+      }
+      list.appendChild(div);
+    });
+  }
+
+  /* Save an edit back to the suggestion doc, so the edited values persist
+     and Approve (which re-reads the doc) publishes them, not the originals. */
+  function savePendingEdit(id, div, saveBtn) {
+    var statusEl = div.querySelector(".pe-status");
+    var name = div.querySelector(".pe-name").value.trim();
+    var reviewText = div.querySelector(".pe-review").value.trim();
+    if (!name) { statusEl.textContent = "Enter the business name."; return; }
+    if (!reviewText) { statusEl.textContent = "Enter the review text."; return; }
+    var data = {
+      vendorName: name,
+      vendorCategory: div.querySelector(".pe-category").value,
+      vendorPhone: div.querySelector(".pe-phone").value.trim(),
+      vendorWebsite: div.querySelector(".pe-website").value.trim(),
+      reviewText: reviewText
+    };
+    saveBtn.disabled = true;
+    statusEl.textContent = "Saving changes…";
+    db.collection("vendorSuggestions").doc(id).update(data).then(function () {
+      /* Update the local copy too, so the card shows the edited values even
+         before the next snapshot arrives. */
+      allPending.forEach(function (item) {
+        if (item.id === id) {
+          Object.keys(data).forEach(function (k) { item.data[k] = data[k]; });
+        }
+      });
+      editingPendingId = null;
+      renderPendingList();
+    }).catch(function () {
+      saveBtn.disabled = false;
+      statusEl.textContent = "Could not save. Try again.";
+    });
+  }
+
   function approveSuggestion(id, s, btn) {
     btn.disabled = true;
-    var vendorId = slug(s.vendorName);
-    var vendor = {
-      id: vendorId, name: s.vendorName || "", category: s.vendorCategory || "Other",
-      tested: true, rating: Number(s.rating || 0), vouches: 1,
-      phone: s.vendorPhone || "", website: s.vendorWebsite || "",
-      summary: s.reviewText || "", verifiedNotes: "Recommended List"
-    };
-    db.collection("vendors").doc(vendorId).set(vendor).then(function () {
-      return db.collection("vendorReviews").add({
-        vendorId: vendorId, vendorName: vendor.name, vendorCategory: vendor.category,
-        vendorPhone: vendor.phone, vendorWebsite: vendor.website,
-        residentStreet: s.residentStreet || "", rating: Number(s.rating || 0),
-        reviewText: s.reviewText || "", submittedAt: s.submittedAt || firebase.firestore.FieldValue.serverTimestamp(),
-        source: "stone-creek-site"
+    /* Re-read the doc first, so Approve always publishes the latest saved
+       values — including any edit just made — never stale card data. */
+    db.collection("vendorSuggestions").doc(id).get().then(function (snap) {
+      var fresh = (snap.exists && snap.data()) || s;
+      var vendorId = slug(fresh.vendorName);
+      var vendor = {
+        id: vendorId, name: fresh.vendorName || "", category: fresh.vendorCategory || "Other",
+        tested: true, rating: Number(fresh.rating || 0), vouches: 1,
+        phone: fresh.vendorPhone || "", website: fresh.vendorWebsite || "",
+        summary: fresh.reviewText || "", verifiedNotes: "Recommended List"
+      };
+      return db.collection("vendors").doc(vendorId).set(vendor).then(function () {
+        return db.collection("vendorReviews").add({
+          vendorId: vendorId, vendorName: vendor.name, vendorCategory: vendor.category,
+          vendorPhone: vendor.phone, vendorWebsite: vendor.website,
+          residentStreet: fresh.residentStreet || "", rating: Number(fresh.rating || 0),
+          reviewText: fresh.reviewText || "", submittedAt: fresh.submittedAt || firebase.firestore.FieldValue.serverTimestamp(),
+          source: "stone-creek-site"
+        });
+      }).then(function () {
+        return db.collection("vendorSuggestions").doc(id).update({ status: "approved" });
       });
-    }).then(function () {
-      return db.collection("vendorSuggestions").doc(id).update({ status: "approved" });
     }).catch(function () {
       btn.disabled = false;
       alert("Could not approve. Try again.");
