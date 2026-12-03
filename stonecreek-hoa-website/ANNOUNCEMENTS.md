@@ -26,6 +26,11 @@ Meeting announcement (Thursday, December 10 at 6:30 PM, Urgent, linking to
 the Community Calendar on the Guide page) in one click. It will not add a
 second copy if that announcement is already in the list.
 
+**Draft with AI:** type what the announcement is about in **What is it
+about?**, pick the Type, then click **Draft with AI**. It writes a short
+draft into the Message box — edit it freely before saving. It only uses
+the facts you typed, and it never publishes anything on its own.
+
 ## What each field means
 
 - **Message** — the one line on the banner. Keep it short.

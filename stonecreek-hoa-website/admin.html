@@ -81,6 +81,9 @@
       <button id="quick-add-meeting-btn" class="primary" type="button">Quick add: Annual Meeting</button>
       <p id="quick-add-status" class="count"></p>
       <form id="announcement-form">
+        <div class="field"><label for="an-details">What is it about? (for the AI draft)</label><input id="an-details" maxlength="300" placeholder="e.g. Annual meeting, Thursday Dec 10 at 6:30 PM, two open board seats"></div>
+        <button id="announcement-draft-btn" type="button">Draft with AI</button>
+        <p id="announcement-draft-status" class="count"></p>
         <div class="field"><label for="an-message">Message *</label><textarea id="an-message" rows="3" required maxlength="300" placeholder="e.g. HOA Annual Meeting — Thursday, December 10 at 6:30 PM."></textarea></div>
         <div class="field-row">
           <div class="field"><label for="an-type">Type</label><select id="an-type"><option value="Urgent">Urgent</option><option value="Info">Info</option></select></div>

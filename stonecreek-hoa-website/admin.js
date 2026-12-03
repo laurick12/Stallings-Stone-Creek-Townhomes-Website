@@ -4,6 +4,7 @@
   var appEl = document.getElementById("admin-app");
   var boardEmails = (window.STONE_CREEK_BOARD_EMAILS || []).map(function (e) { return String(e).toLowerCase(); });
   var cfg = window.STONE_CREEK_FIREBASE_CONFIG;
+  var ANNOUNCEMENT_DRAFT_URL = "https://n8n.zenithprotech.com/webhook/stone-creek-announcement-draft";
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -336,6 +337,34 @@
   }
 
   function initAdminLists() {
+    document.getElementById("announcement-draft-btn").addEventListener("click", function () {
+      var btn = document.getElementById("announcement-draft-btn");
+      var statusEl = document.getElementById("announcement-draft-status");
+      var details = document.getElementById("an-details").value.trim();
+      if (!details) { statusEl.textContent = "Say what it is about first."; return; }
+      btn.disabled = true;
+      statusEl.textContent = "Drafting…";
+      fetch(ANNOUNCEMENT_DRAFT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          details: details,
+          urgency: document.getElementById("an-type").value === "Urgent" ? "urgent" : "info",
+          linkText: document.getElementById("an-link-text").value.trim()
+        })
+      }).then(function (res) { return res.json(); }).then(function (out) {
+        btn.disabled = false;
+        if (out && out.ok && out.draft) {
+          document.getElementById("an-message").value = out.draft;
+          statusEl.textContent = "Draft ready — edit it freely before saving.";
+        } else {
+          statusEl.textContent = (out && out.error) || "Could not draft. Try again.";
+        }
+      }).catch(function () {
+        btn.disabled = false;
+        statusEl.textContent = "Could not reach the draft service. Try again.";
+      });
+    });
     document.getElementById("announcement-form").addEventListener("submit", function (e) {
       e.preventDefault();
       var statusEl = document.getElementById("announcement-status");
