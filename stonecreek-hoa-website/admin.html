@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="styles.css">
 <style>
   body { background: #f6f4ef; color: #1f2937; font-family: system-ui, sans-serif; margin: 0; }
-  .admin { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  .admin { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
   .admin h1 { font-size: 26px; margin: 8px 0 4px; }
   .admin p.lede { color: #4b5563; margin: 0 0 20px; }
   .admin .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; margin: 16px 0; }
@@ -31,6 +31,21 @@
   .admin .field-row .field { flex: 1; min-width: 160px; }
   .admin .search { margin: 8px 0; }
   .admin .count { color: #6b7280; font-size: 13px; }
+  .admin-layout { display: flex; gap: 24px; align-items: flex-start; }
+  .admin-tabs { width: 220px; flex: none; position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; }
+  .admin-tab { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; color: #1f2937; text-decoration: none; border: 1px solid transparent; font-size: 14px; }
+  .admin-tab:hover { background: #fff; border-color: #e5e7eb; }
+  .admin-tab.active { background: #fff; border-color: #d1d5db; font-weight: 600; }
+  .tab-badge { background: #1d6b4f; color: #fff; border-radius: 999px; font-size: 12px; line-height: 1; padding: 3px 8px; }
+  .admin-panels { flex: 1; min-width: 0; }
+  .admin-panel { display: none; }
+  .admin-panel.active { display: block; }
+  .admin-panel .card:first-child { margin-top: 0; }
+  @media (max-width: 760px) {
+    .admin-layout { flex-direction: column; gap: 0; }
+    .admin-tabs { position: static; width: auto; flex-direction: row; overflow-x: auto; padding-bottom: 8px; }
+    .admin-tab { white-space: nowrap; }
+  }
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" defer></script>
@@ -51,84 +66,108 @@
       <span id="admin-who"></span>
       <button id="signout-btn" type="button">Sign out</button>
     </div>
-    <div class="card" id="seed-card" style="display:none">
-      <h2>Directory not loaded yet</h2>
-      <p>The vendor directory still comes from the site file. Load the current 8 vendors into the database once, and the directory will be managed from here from then on.</p>
-      <button id="seed-btn" class="primary" type="button">Load the current 8 vendors</button>
-    </div>
-    <div class="card">
-      <h2>Add a vendor</h2>
-      <p class="lede">Add a vendor straight to the directory. It goes live right away — use the pending list above when a resident recommends one and you want to check it first.</p>
-      <form id="add-vendor-form">
-        <div class="field-row">
-          <div class="field"><label for="av-name">Business name *</label><input id="av-name" required maxlength="100" placeholder="e.g. Smith Plumbing"></div>
-          <div class="field"><label for="av-category">Trade</label><select id="av-category"><option>Handyman</option><option>Electrical</option><option>HVAC</option><option>Plumbing</option><option>Pest Control</option><option>Cleaning</option><option>Landscaping</option><option>Painting</option><option>Other</option></select></div>
-        </div>
-        <div class="field-row">
-          <div class="field"><label for="av-phone">Phone</label><input id="av-phone" type="tel" maxlength="30" placeholder="(704) 555-0100"></div>
-          <div class="field"><label for="av-website">Website</label><input id="av-website" type="url" maxlength="200" placeholder="https://example.com"></div>
-        </div>
-        <div class="field"><label for="av-summary">What they do</label><input id="av-summary" maxlength="200" placeholder="e.g. Drain cleaning and water heater installs"></div>
-        <div class="field"><label for="av-notes">Board note (shown on the vendor card)</label><input id="av-notes" maxlength="200" placeholder="e.g. Recommended List"></div>
-        <div class="field"><label><input id="av-tested" type="checkbox" style="width:auto"> Community Tested (the board or a neighbor has used them)</label></div>
-        <p id="add-vendor-status" class="count"></p>
-        <button class="primary" type="submit">Add vendor to directory</button>
-      </form>
-    </div>
-    <div class="card">
-      <h2>Announcements</h2>
-      <p class="lede">What shows in the banner at the top of every page. Only announcements that are switched on and inside their start and expiration dates show — everything else stays hidden, and an expired one disappears on its own.</p>
-      <button id="quick-add-meeting-btn" class="primary" type="button">Quick add: Annual Meeting</button>
-      <p id="quick-add-status" class="count"></p>
-      <form id="announcement-form">
-        <div class="field"><label for="an-details">What is it about? (for the AI draft)</label><input id="an-details" maxlength="300" placeholder="e.g. Annual meeting, Thursday Dec 10 at 6:30 PM, two open board seats"></div>
-        <button id="announcement-draft-btn" type="button">Draft with AI</button>
-        <p id="announcement-draft-status" class="count"></p>
-        <div class="field"><label for="an-message">Message *</label><textarea id="an-message" rows="3" required maxlength="300" placeholder="e.g. HOA Annual Meeting — Thursday, December 10 at 6:30 PM."></textarea></div>
-        <div class="field-row">
-          <div class="field"><label for="an-type">Type</label><select id="an-type"><option value="Urgent">Urgent</option><option value="Info">Info</option></select></div>
-          <div class="field"><label for="an-sort">Display order (lowest shows first)</label><input id="an-sort" type="number" value="0" step="1" min="0"></div>
-          <div class="field"><label><input id="an-active" type="checkbox" style="width:auto" checked> Show this announcement</label></div>
-        </div>
-        <div class="field-row">
-          <div class="field"><label for="an-link-text">Link text (optional)</label><input id="an-link-text" maxlength="60" placeholder="e.g. View the Guide"></div>
-          <div class="field"><label for="an-link-url">Link address (optional)</label><input id="an-link-url" maxlength="300" placeholder="e.g. guide.html#community-calendar"></div>
-        </div>
-        <div class="field-row">
-          <div class="field"><label for="an-start">Start showing (leave blank to show right away)</label><input id="an-start" type="datetime-local"></div>
-          <div class="field"><label for="an-expires">Stop showing (leave blank for no end date)</label><input id="an-expires" type="datetime-local"></div>
-        </div>
-        <p id="announcement-status" class="count"></p>
-        <button id="announcement-submit-btn" class="primary" type="submit">Add announcement</button>
-        <button id="announcement-cancel-btn" type="button" style="display:none">Cancel edit</button>
-      </form>
-      <div id="announcements-list" style="margin-top:12px"><p class="empty">Loading…</p></div>
-    </div>
-    <div class="card">
-      <h2>Pending vendor suggestions (<span id="pending-count">0</span>)</h2>
-      <p class="lede">Residents recommended these. Nothing here is live until you approve it.</p>
-      <div id="pending-list"><p class="empty">No pending suggestions.</p></div>
-    </div>
-    <div class="card">
-      <h2>Reviews <span class="count" id="reviews-count"></span></h2>
-      <p class="lede">Every review on the site, newest first. Delete removes it from the site right away.</p>
-      <input class="search" id="reviews-search" type="search" placeholder="Search reviews by vendor, street, or words…">
-      <div id="reviews-list"><p class="empty">No reviews yet.</p></div>
-      <button id="reviews-more" type="button" style="display:none">Show more reviews</button>
-    </div>
-    <div class="card">
-      <h2>Vendors on the site <span class="count" id="vendors-count"></span></h2>
-      <p class="lede">Vendors with 3 or more 1-2 star reviews are flagged here and hidden from the public directory until the board confirms the removal.</p>
-      <input class="search" id="vendors-search" type="search" placeholder="Search vendors by name, trade, or phone…">
-      <div id="vendors-list"><p class="empty">Loading…</p></div>
-    </div>
-    <div class="card">
-      <h2>Who can use this page</h2>
-      <p class="lede">One place to manage access. Add or remove an email here and it takes effect right away — no code change, no push.</p>
-      <div id="access-list"><p class="empty">Loading…</p></div>
-      <div class="row">
-        <input id="access-add-input" type="email" placeholder="name@example.com" style="flex:1;min-width:200px;padding:8px;border:1px solid #d1d5db;border-radius:8px;">
-        <button id="access-add-btn" class="primary" type="button">Add access</button>
+    <div class="admin-layout">
+      <nav class="admin-tabs" aria-label="Admin sections">
+        <a class="admin-tab active" data-tab="announcements" href="#announcements">Announcements</a>
+        <a class="admin-tab" data-tab="pending" href="#pending">Pending suggestions <span class="tab-badge" id="pending-count-tab" style="display:none">0</span></a>
+        <a class="admin-tab" data-tab="vendors" href="#vendors">Vendors</a>
+        <a class="admin-tab" data-tab="reviews" href="#reviews">Reviews</a>
+        <a class="admin-tab" data-tab="add-vendor" href="#add-vendor">Add a vendor</a>
+        <a class="admin-tab" data-tab="access" href="#access">Access</a>
+      </nav>
+      <div class="admin-panels">
+        <section class="admin-panel active" id="panel-announcements">
+          <div class="card">
+            <h2>Announcements</h2>
+            <p class="lede">What shows in the banner at the top of every page. Only announcements that are switched on and inside their start and expiration dates show — everything else stays hidden, and an expired one disappears on its own.</p>
+            <button id="quick-add-meeting-btn" class="primary" type="button">Quick add: Annual Meeting</button>
+            <p id="quick-add-status" class="count"></p>
+            <form id="announcement-form">
+              <div class="field"><label for="an-details">What is it about? (for the AI draft)</label><input id="an-details" maxlength="300" placeholder="e.g. Annual meeting, Thursday Dec 10 at 6:30 PM, two open board seats"></div>
+              <button id="announcement-draft-btn" type="button">Draft with AI</button>
+              <p id="announcement-draft-status" class="count"></p>
+              <div class="field"><label for="an-message">Message *</label><textarea id="an-message" rows="3" required maxlength="300" placeholder="e.g. HOA Annual Meeting — Thursday, December 10 at 6:30 PM."></textarea></div>
+              <div class="field-row">
+                <div class="field"><label for="an-type">Type</label><select id="an-type"><option value="Urgent">Urgent</option><option value="Info">Info</option></select></div>
+                <div class="field"><label for="an-sort">Display order (lowest shows first)</label><input id="an-sort" type="number" value="0" step="1" min="0"></div>
+                <div class="field"><label><input id="an-active" type="checkbox" style="width:auto" checked> Show this announcement</label></div>
+              </div>
+              <div class="field-row">
+                <div class="field"><label for="an-link-text">Link text (optional)</label><input id="an-link-text" maxlength="60" placeholder="e.g. View the Guide"></div>
+                <div class="field"><label for="an-link-url">Link address (optional)</label><input id="an-link-url" maxlength="300" placeholder="e.g. guide.html#community-calendar"></div>
+              </div>
+              <div class="field-row">
+                <div class="field"><label for="an-start">Start showing (leave blank to show right away)</label><input id="an-start" type="datetime-local"></div>
+                <div class="field"><label for="an-expires">Stop showing (leave blank for no end date)</label><input id="an-expires" type="datetime-local"></div>
+              </div>
+              <p id="announcement-status" class="count"></p>
+              <button id="announcement-submit-btn" class="primary" type="submit">Add announcement</button>
+              <button id="announcement-cancel-btn" type="button" style="display:none">Cancel edit</button>
+            </form>
+            <div id="announcements-list" style="margin-top:12px"><p class="empty">Loading…</p></div>
+          </div>
+        </section>
+        <section class="admin-panel" id="panel-pending">
+          <div class="card">
+            <h2>Pending vendor suggestions (<span id="pending-count">0</span>)</h2>
+            <p class="lede">Residents recommended these. Nothing here is live until you approve it.</p>
+            <div id="pending-list"><p class="empty">No pending suggestions.</p></div>
+          </div>
+        </section>
+        <section class="admin-panel" id="panel-vendors">
+          <div class="card" id="seed-card" style="display:none">
+            <h2>Directory not loaded yet</h2>
+            <p>The vendor directory still comes from the site file. Load the current 8 vendors into the database once, and the directory will be managed from here from then on.</p>
+            <button id="seed-btn" class="primary" type="button">Load the current 8 vendors</button>
+          </div>
+          <div class="card">
+            <h2>Vendors on the site <span class="count" id="vendors-count"></span></h2>
+            <p class="lede">Vendors with 3 or more 1-2 star reviews are flagged here and hidden from the public directory until the board confirms the removal.</p>
+            <input class="search" id="vendors-search" type="search" placeholder="Search vendors by name, trade, or phone…">
+            <div id="vendors-list"><p class="empty">Loading…</p></div>
+          </div>
+        </section>
+        <section class="admin-panel" id="panel-reviews">
+          <div class="card">
+            <h2>Reviews <span class="count" id="reviews-count"></span></h2>
+            <p class="lede">Every review on the site, newest first. Delete removes it from the site right away.</p>
+            <input class="search" id="reviews-search" type="search" placeholder="Search reviews by vendor, street, or words…">
+            <div id="reviews-list"><p class="empty">No reviews yet.</p></div>
+            <button id="reviews-more" type="button" style="display:none">Show more reviews</button>
+          </div>
+        </section>
+        <section class="admin-panel" id="panel-add-vendor">
+          <div class="card">
+            <h2>Add a vendor</h2>
+            <p class="lede">Add a vendor straight to the directory. It goes live right away — use the Pending suggestions tab when a resident recommends one and you want to check it first.</p>
+            <form id="add-vendor-form">
+              <div class="field-row">
+                <div class="field"><label for="av-name">Business name *</label><input id="av-name" required maxlength="100" placeholder="e.g. Smith Plumbing"></div>
+                <div class="field"><label for="av-category">Trade</label><select id="av-category"><option>Handyman</option><option>Electrical</option><option>HVAC</option><option>Plumbing</option><option>Pest Control</option><option>Cleaning</option><option>Landscaping</option><option>Painting</option><option>Other</option></select></div>
+              </div>
+              <div class="field-row">
+                <div class="field"><label for="av-phone">Phone</label><input id="av-phone" type="tel" maxlength="30" placeholder="(704) 555-0100"></div>
+                <div class="field"><label for="av-website">Website</label><input id="av-website" type="url" maxlength="200" placeholder="https://example.com"></div>
+              </div>
+              <div class="field"><label for="av-summary">What they do</label><input id="av-summary" maxlength="200" placeholder="e.g. Drain cleaning and water heater installs"></div>
+              <div class="field"><label for="av-notes">Board note (shown on the vendor card)</label><input id="av-notes" maxlength="200" placeholder="e.g. Recommended List"></div>
+              <div class="field"><label><input id="av-tested" type="checkbox" style="width:auto"> Community Tested (the board or a neighbor has used them)</label></div>
+              <p id="add-vendor-status" class="count"></p>
+              <button class="primary" type="submit">Add vendor to directory</button>
+            </form>
+          </div>
+        </section>
+        <section class="admin-panel" id="panel-access">
+          <div class="card">
+            <h2>Who can use this page</h2>
+            <p class="lede">One place to manage access. Add or remove an email here and it takes effect right away — no code change, no push.</p>
+            <div id="access-list"><p class="empty">Loading…</p></div>
+            <div class="row">
+              <input id="access-add-input" type="email" placeholder="name@example.com" style="flex:1;min-width:200px;padding:8px;border:1px solid #d1d5db;border-radius:8px;">
+              <button id="access-add-btn" class="primary" type="button">Add access</button>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </div>

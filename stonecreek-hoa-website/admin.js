@@ -54,6 +54,31 @@
     { id: "sparkle-squad", name: "Sparkle Squad", category: "Cleaning", tested: false, rating: 0, vouches: 0, phone: "(704) 593-9559", website: "", summary: "Professional Window Cleaning and Pressure Washing Services.", verifiedNotes: "Local Support List (Unvetted)" }
   ];
 
+  /* Left-tab navigation: one section at a time, hash-routed so a tab is
+     linkable and survives refresh. Default tab: Announcements. */
+  var ADMIN_TABS = ["announcements", "pending", "vendors", "reviews", "add-vendor", "access"];
+  function showAdminTab(name) {
+    if (ADMIN_TABS.indexOf(name) === -1) name = "announcements";
+    ADMIN_TABS.forEach(function (t) {
+      var link = document.querySelector('.admin-tab[data-tab="' + t + '"]');
+      var panel = document.getElementById("panel-" + t);
+      if (link) link.classList.toggle("active", t === name);
+      if (panel) panel.classList.toggle("active", t === name);
+    });
+  }
+  function adminTabFromHash() {
+    var h = (window.location.hash || "").replace(/^#/, "");
+    return ADMIN_TABS.indexOf(h) !== -1 ? h : "announcements";
+  }
+  document.querySelectorAll(".admin-tab").forEach(function (link) {
+    link.addEventListener("click", function () {
+      showAdminTab(link.getAttribute("data-tab"));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+  window.addEventListener("hashchange", function () { showAdminTab(adminTabFromHash()); });
+  showAdminTab(adminTabFromHash());
+
   if (!cfg || !window.firebase) {
     statusEl.textContent = "Firebase is not configured yet. Paste the web app config into firebase-config.js first (see firebase/FIREBASE_SETUP.md in the repo).";
     return;
@@ -477,31 +502,47 @@
     }, function () {
       document.getElementById("announcements-list").innerHTML = "<p class='empty'>Could not load announcements. Check your connection and refresh.</p>";
     });
-    db.collection("vendorSuggestions").where("status", "==", "pending").orderBy("submittedAt", "desc").onSnapshot(function (snap) {
+    /* Pending suggestions: no server orderBy. A where() + orderBy() on a
+       different field needs a composite index, and orderBy silently drops
+       documents missing the ordered field — either failure left this list
+       empty with no error shown. Sort newest-first in the browser instead
+       (docs without submittedAt sort last), and surface read errors. */
+    db.collection("vendorSuggestions").where("status", "==", "pending").onSnapshot(function (snap) {
       var list = document.getElementById("pending-list");
       document.getElementById("pending-count").textContent = snap.size;
+      var tabBadge = document.getElementById("pending-count-tab");
+      if (tabBadge) { tabBadge.textContent = snap.size; tabBadge.style.display = snap.size ? "" : "none"; }
       if (snap.empty) { list.innerHTML = "<p class='empty'>No pending suggestions.</p>"; return; }
+      var docs = [];
+      snap.forEach(function (doc) { docs.push({ id: doc.id, data: doc.data() || {} }); });
+      docs.sort(function (a, b) {
+        var ta = a.data.submittedAt && a.data.submittedAt.toDate ? a.data.submittedAt.toDate().getTime() : 0;
+        var tb = b.data.submittedAt && b.data.submittedAt.toDate ? b.data.submittedAt.toDate().getTime() : 0;
+        return tb - ta;
+      });
       list.innerHTML = "";
-      snap.forEach(function (doc) {
-        var s = doc.data() || {};
+      docs.forEach(function (item) {
+        var s = item.data;
         var div = document.createElement("div");
         div.className = "item";
         div.innerHTML = "<strong>" + esc(s.vendorName) + "</strong> · " + esc(s.vendorCategory || "") +
           "<div class='meta'>" + esc(s.vendorPhone || "") + (s.vendorWebsite ? " · <a href='" + esc(s.vendorWebsite) + "' target='_blank' rel='noopener'>" + esc(s.vendorWebsite) + "</a>" : "") +
-          " · Recommended by a resident on " + esc(s.residentStreet || "") + " · " + fmtDate(s.submittedAt) + "</div>" +
+          " · Recommended by a resident on " + esc(s.residentStreet || "") + (s.submittedAt ? " · " + fmtDate(s.submittedAt) : "") + "</div>" +
           "<p>“" + esc(s.reviewText || "") + "” — " + Number(s.rating || 0) + "/5</p>";
         var row = document.createElement("div");
         row.className = "row";
         var ok = document.createElement("button");
         ok.className = "primary"; ok.textContent = "Approve — add to directory";
-        ok.addEventListener("click", function () { approveSuggestion(doc.id, s, ok); });
+        ok.addEventListener("click", function () { approveSuggestion(item.id, s, ok); });
         var no = document.createElement("button");
         no.textContent = "Reject";
-        no.addEventListener("click", function () { rejectSuggestion(doc.id, no); });
+        no.addEventListener("click", function () { rejectSuggestion(item.id, no); });
         row.appendChild(ok); row.appendChild(no);
         div.appendChild(row);
         list.appendChild(div);
       });
+    }, function (err) {
+      document.getElementById("pending-list").innerHTML = "<p class='empty'>Could not load pending suggestions (" + ((err && err.code) || "unknown error") + "). Check your connection and refresh.</p>";
     });
     db.collection("vendorReviews").orderBy("submittedAt", "desc").limit(500).onSnapshot(function (snap) {
       allReviews = [];
