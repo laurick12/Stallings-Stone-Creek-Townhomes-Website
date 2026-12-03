@@ -5,6 +5,7 @@
   var boardEmails = (window.STONE_CREEK_BOARD_EMAILS || []).map(function (e) { return String(e).toLowerCase(); });
   var cfg = window.STONE_CREEK_FIREBASE_CONFIG;
   var ANNOUNCEMENT_DRAFT_URL = "https://n8n.zenithprotech.com/webhook/stone-creek-announcement-draft";
+  var GINA_CHAT_URL = "https://n8n.zenithprotech.com/webhook/stone-creek-board-assistant";
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -56,7 +57,7 @@
 
   /* Left-tab navigation: one section at a time, hash-routed so a tab is
      linkable and survives refresh. Default tab: Announcements. */
-  var ADMIN_TABS = ["announcements", "pending", "vendors", "reviews", "add-vendor", "access"];
+  var ADMIN_TABS = ["announcements", "pending", "vendors", "reviews", "add-vendor", "access", "ask"];
   function showAdminTab(name) {
     if (ADMIN_TABS.indexOf(name) === -1) name = "announcements";
     ADMIN_TABS.forEach(function (t) {
@@ -508,6 +509,96 @@
       }).catch(function () {
         statusEl.textContent = "Could not add the vendor. Try again.";
       });
+    });
+    initGinaChat();
+  }
+
+  /* Gina — the AI board assistant. Answers only, from the board's
+     documents, through the n8n webhook that calls HOAAgent in Foundry.
+     The thread id keeps follow-ups in the same conversation. */
+  var ginaThreadId = null;
+  var ginaBusy = false;
+  var ginaEmptyHtml = "";
+  function ginaTextHtml(text) {
+    return esc(text).split(/\n\s*\n/).map(function (para) {
+      return "<p>" + para.replace(/\n/g, "<br>") + "</p>";
+    }).join("");
+  }
+  function ginaAddMsg(cls, html) {
+    var list = document.getElementById("gina-messages");
+    var empty = document.getElementById("gina-empty");
+    if (empty) empty.style.display = "none";
+    var chips = document.getElementById("gina-chips");
+    if (chips) chips.style.display = "none";
+    var div = document.createElement("div");
+    div.className = "gina-msg " + cls;
+    div.innerHTML = html;
+    list.appendChild(div);
+    list.scrollTop = list.scrollHeight;
+    return div;
+  }
+  function bindGinaChips() {
+    document.querySelectorAll(".gina-chip").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        document.getElementById("gina-input").value = chip.getAttribute("data-q");
+        sendGina();
+      });
+    });
+  }
+  function sendGina() {
+    var input = document.getElementById("gina-input");
+    var sendBtn = document.getElementById("gina-send-btn");
+    var statusEl = document.getElementById("gina-status");
+    var text = input.value.trim();
+    if (!text || ginaBusy) return;
+    ginaBusy = true;
+    sendBtn.disabled = true;
+    statusEl.textContent = "";
+    ginaAddMsg("gina-user", ginaTextHtml(text));
+    input.value = "";
+    var thinking = ginaAddMsg("gina-answer gina-thinking", "Gina is thinking…");
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 180000);
+    fetch(GINA_CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, previous_response_id: ginaThreadId }),
+      signal: controller.signal
+    }).then(function (res) { return res.json(); }).then(function (out) {
+      clearTimeout(timer);
+      ginaBusy = false;
+      sendBtn.disabled = false;
+      thinking.remove();
+      if (out && out.ok && out.answer) {
+        if (out.response_id) ginaThreadId = out.response_id;
+        var html = ginaTextHtml(out.answer);
+        if (out.sources && out.sources.length) {
+          html += '<div class="gina-sources">Sources: ' + esc(out.sources.join("; ")) + '</div>';
+        }
+        ginaAddMsg("gina-answer", html);
+      } else {
+        statusEl.textContent = (out && out.error) || "Gina could not answer. Try again.";
+      }
+    }).catch(function (err) {
+      clearTimeout(timer);
+      ginaBusy = false;
+      sendBtn.disabled = false;
+      thinking.remove();
+      statusEl.textContent = (err && err.name === "AbortError") ? "Gina took too long. Try again." : "Could not reach Gina. Try again.";
+    });
+  }
+  function initGinaChat() {
+    ginaEmptyHtml = document.getElementById("gina-messages").innerHTML;
+    bindGinaChips();
+    document.getElementById("gina-send-btn").addEventListener("click", sendGina);
+    document.getElementById("gina-input").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") sendGina();
+    });
+    document.getElementById("gina-new-btn").addEventListener("click", function () {
+      ginaThreadId = null;
+      document.getElementById("gina-status").textContent = "";
+      document.getElementById("gina-messages").innerHTML = ginaEmptyHtml;
+      bindGinaChips();
     });
   }
 

@@ -31,6 +31,15 @@
   .admin .field-row .field { flex: 1; min-width: 160px; }
   .admin .search { margin: 8px 0; }
   .admin .count { color: #6b7280; font-size: 13px; }
+  .gina-messages { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; max-height: 480px; overflow-y: auto; background: #f9fafb; margin: 8px 0; }
+  .gina-msg { margin: 10px 0; padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5; }
+  .gina-msg p { margin: 0 0 8px; }
+  .gina-msg p:last-child { margin-bottom: 0; }
+  .gina-user { background: #dbeafe; margin-left: 48px; }
+  .gina-answer { background: #fff; border: 1px solid #e5e7eb; }
+  .gina-thinking { color: #6b7280; font-style: italic; }
+  .gina-sources { color: #6b7280; font-size: 12px; margin-top: 8px; }
+  .gina-chip { text-align: left; }
   .admin-layout { display: flex; gap: 24px; align-items: flex-start; }
   .admin-tabs { width: 220px; flex: none; position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; }
   .admin-tab { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; color: #1f2937; text-decoration: none; border: 1px solid transparent; font-size: 14px; }
@@ -74,6 +83,7 @@
         <a class="admin-tab" data-tab="reviews" href="#reviews">Reviews</a>
         <a class="admin-tab" data-tab="add-vendor" href="#add-vendor">Add a vendor</a>
         <a class="admin-tab" data-tab="access" href="#access">Access</a>
+        <a class="admin-tab" data-tab="ask" href="#ask">Ask the AI board assistant</a>
       </nav>
       <div class="admin-panels">
         <section class="admin-panel active" id="panel-announcements">
@@ -166,6 +176,26 @@
               <input id="access-add-input" type="email" placeholder="name@example.com" style="flex:1;min-width:200px;padding:8px;border:1px solid #d1d5db;border-radius:8px;">
               <button id="access-add-btn" class="primary" type="button">Add access</button>
             </div>
+          </div>
+        </section>
+        <section class="admin-panel" id="panel-ask">
+          <div class="card">
+            <h2>Ask the AI board assistant</h2>
+            <p class="lede"><strong>Gina</strong> — Board assistant. Gina answers from board documents (bylaws, CC&amp;Rs, past decisions). Not legal advice — for legal or dispute matters, check with the property manager or a lawyer.</p>
+            <div id="gina-messages" class="gina-messages">
+              <p class="empty" id="gina-empty">Ask Gina a question, or try one of these:</p>
+              <div class="row" id="gina-chips">
+                <button type="button" class="gina-chip" data-q="When is the next board election?">When is the next board election?</button>
+                <button type="button" class="gina-chip" data-q="What do the bylaws say about parking?">What do the bylaws say about parking?</button>
+                <button type="button" class="gina-chip" data-q="How should we handle a violation notice?">How should we handle a violation notice?</button>
+              </div>
+            </div>
+            <div class="row">
+              <input id="gina-input" type="text" maxlength="1000" placeholder="Ask Gina about the community…" autocomplete="off" style="flex:1;min-width:200px;">
+              <button id="gina-send-btn" class="primary" type="button">Send</button>
+              <button id="gina-new-btn" type="button">New chat</button>
+            </div>
+            <p id="gina-status" class="count"></p>
           </div>
         </section>
       </div>
